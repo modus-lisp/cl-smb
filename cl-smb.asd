@@ -9,7 +9,19 @@ provides it too)."
   :version "0.1.0"
   :author "ynniv"
   :license "MIT"
-  :depends-on ("natrium")
+  ;; sb-bsd-sockets named here, not just required by test/core.lisp: in a fresh image
+  ;; nothing else loads it, and client.lisp would not read.
+  :depends-on ("natrium" (:feature :sbcl (:require "sb-bsd-sockets")))
   :serial t
   :components ((:module "src" :serial t
-                :components ((:file "package") (:file "wire") (:file "ntlm") (:file "client")))))
+                :components ((:file "package") (:file "wire") (:file "ntlm") (:file "client"))))
+  :in-order-to ((asdf:test-op (asdf:test-op :cl-smb/test))))
+
+;;; Offline only.  test/core.lisp, against a real Samba, is run by hand (README.md).
+(asdf:defsystem :cl-smb/test
+  :description "cl-smb's offline checks: wire helpers, SPNEGO, NTLMv2 against MS-NLMP's vectors."
+  :license "MIT"
+  :depends-on ("cl-smb")
+  :components ((:module "test" :components ((:file "offline-test"))))
+  ;; RUN signals an error on a failure: test-op ignores what PERFORM returns.
+  :perform (asdf:test-op (o c) (uiop:symbol-call :cl-smb.test :run)))

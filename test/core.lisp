@@ -1,4 +1,4 @@
-;;;; test/core.lisp -- cl-smb against a real Samba: sbcl --script test/core.lisp
+;;;; test/core.lisp -- cl-smb against a real Samba: $LISP --script test/core.lisp
 ;;;;
 ;;;; The server (user cl-smb, password hunter2, share Public, signing mandatory) on 127.0.0.1:4450:
 ;;;;   see README.md.  Runs every check at 3.0.2 (AES-CMAC signing) and again at 2.1 (HMAC-SHA256).

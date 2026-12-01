@@ -26,7 +26,16 @@ a clear error), Kerberos, and listing a server's shares.
 
 ## Testing
 
-`sbcl --script test/core.lisp` runs every check at 3.0.2 and again at 2.1, against a Samba that requires
+```sh
+bin/test          # the offline suite; exits 0 only if every check passes
+```
+
+`bin/test` runs `(asdf:test-system "cl-smb")` on `$LISP` (default `sbcl`), with natrium beside
+this repo as in a `kiln sync` workspace. It needs no server: the wire helpers, the SPNEGO wrapper,
+and NTLMv2 checked against MS-NLMP's published NTOWFv2 vector. It takes about a second.
+
+The rest needs a real server, so it stays out of `bin/test` and is run by hand.
+`$LISP --script test/core.lisp` runs every check at 3.0.2 and again at 2.1, against a Samba that requires
 signing, on 127.0.0.1:4450: user `cl-smb`, password `hunter2`, share `Public` (`SMB_HOST`, `SMB_PORT`,
 `SMB_USER` and `SMB_PASSWORD` say otherwise):
 
@@ -40,4 +49,4 @@ docker run -d --name cl-smb-samba -p 4450:445 alpine:3.20 sh -c '
   exec smbd --foreground --no-process-group --debug-stdout'
 ```
 
-MIT.
+MIT; see `LICENSE`.

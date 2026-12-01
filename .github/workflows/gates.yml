@@ -1,0 +1,39 @@
+name: gates
+on: [push, pull_request]
+
+# ONE PLATFORM ON PURPOSE — portable Common Lisp, no FFI, no platform calls.  The
+# repos that genuinely differ per platform say so in their own workflows.
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    # A hang is a failure, not a 6-hour run.
+    timeout-minutes: 15
+    # The Lisp every step and every bin/ command runs on.
+    env:
+      LISP: sbcl
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cl-smb
+          submodules: recursive
+
+      # cl-smb is one repo in a workspace of them, and the suite looks for siblings
+      # beside it.  The list is the TRANSITIVE set — when it goes stale the failure is
+      # "Component X not found", which reads like a broken build rather than a missing
+      # line here.
+      - name: Sibling checkouts
+        run: |
+          for repo in natrium; do
+            git clone --depth 1 -q https://github.com/modus-lisp/$repo.git "$repo"
+          done
+
+      - name: Install SBCL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq sbcl
+
+      # NO QUICKLISP STEP: cl-smb and natrium name no third-party system, and
+      # bin/test loads ~/quicklisp/setup.lisp only if it is there.  If an .asd here or in
+      # a sibling ever names one, copy cl-nostr's retried Quicklisp step back in -- the
+      # failure will read "Component X not found".
+      - name: Tests
+        working-directory: cl-smb
+        run: bin/test
