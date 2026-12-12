@@ -14,7 +14,7 @@ provides it too)."
   :depends-on ("natrium" (:feature :sbcl (:require "sb-bsd-sockets")))
   :serial t
   :components ((:module "src" :serial t
-                :components ((:file "package") (:file "wire") (:file "ntlm") (:file "client"))))
+                :components ((:file "package") (:file "wire") (:file "ntlm") (:file "client") (:file "mount"))))
   :in-order-to ((asdf:test-op (asdf:test-op :cl-smb/test))))
 
 ;;; Offline only.  test/core.lisp, against a real Samba, is run by hand (README.md).

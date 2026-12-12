@@ -21,6 +21,22 @@ SBCL's `sb-bsd-sockets`, which [modus](https://github.com/modus-lisp/modus) prov
   (smb:smb-disconnect s))
 ```
 
+## A share as a filesystem
+
+`smb-filesystem` turns a share into one function speaking modus's file protocol: the function a
+modus with no operating system under it routes `OPEN`, `PROBE-FILE`, `DIRECTORY` and `LOAD` through.
+Mounted, the share is files like any other, so a file manager lists it and ASDF loads from it:
+
+```lisp
+(modus-int::cab-mount "/Volumes/NAS"
+  (smb:smb-filesystem "nas.local" :user "me" :password "…" :share "Public"))
+(load "/Volumes/NAS/docs/notes.lisp")
+```
+
+It connects at its first use and once more if the connection dies under it. A folder's listing
+answers questions about its names, and the last file read is kept, for `*smb-fs-fresh-seconds*` (3),
+because those are the round trips a listing and a read cost. A second value disconnects it.
+
 Not yet: SMB 3.1.1 (preauthentication integrity), encryption (a share that requires it is refused with
 a clear error), Kerberos, and listing a server's shares.
 
@@ -37,7 +53,8 @@ and NTLMv2 checked against MS-NLMP's published NTOWFv2 vector. It takes about a 
 The rest needs a real server, so it stays out of `bin/test` and is run by hand.
 `$LISP --script test/core.lisp` runs every check at 3.0.2 and again at 2.1, against a Samba that requires
 signing, on 127.0.0.1:4450: user `cl-smb`, password `hunter2`, share `Public` (`SMB_HOST`, `SMB_PORT`,
-`SMB_USER` and `SMB_PASSWORD` say otherwise):
+`SMB_USER` and `SMB_PASSWORD` say otherwise). `test/mount.lisp` checks `smb-filesystem` against the
+same server (`SMB_SHARE` names another share):
 
 ```
 docker run -d --name cl-smb-samba -p 4450:445 alpine:3.20 sh -c '

@@ -15,6 +15,8 @@
    #:smb-map-file #:smb-open-write #:smb-write #:smb-finish-write #:smb-abandon-write #:*smb-ahead*
    ;; changing it
    #:smb-mkdir #:smb-rmdir #:smb-delete #:smb-rename #:smb-set-mtime
+   ;; a share as a filesystem (modus's file protocol: CAB-MOUNT it)
+   #:smb-filesystem #:*smb-fs-fresh-seconds*
    ;; when it goes wrong
    #:smb-error #:smb-error-status #:smb-error-message #:smb-auth-error
    #:*wait-hook*))
