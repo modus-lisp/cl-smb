@@ -15,6 +15,9 @@
 ;;;;   :dir-p PATH         T or NIL
 ;;;;   :size PATH          bytes, -1 for none or a directory
 ;;;;   :read PATH          the whole file, an octet vector
+;;;;   :parts PATH         T: a file may be read by parts, so it need not fit in memory:
+;;;;   :read-part PATH POS N  a list (BYTES START END), the file's bytes from POS on being BYTES'
+;;;;                       from START below END: some of them, more or fewer than N; none at its end
 ;;;;   :create PATH        make it empty (and the folders above it); 0
 ;;;;   :write-byte PATH POS BYTE, :write-bytes PATH POS SEQ START END   bytes written
 ;;;;   :mkdir PATH         0 (folders above it too)
@@ -26,7 +29,7 @@
 ;;;; ROUND TRIPS are the cost.  A listing is followed by a question about each name in it (a
 ;;;; folder or a file?  how big?), and every READ of an open file asks for the whole file
 ;;;; again.  So a folder's listing answers questions about its names for a few seconds, and
-;;;; the last file read is kept until it is written or a few seconds pass.  The session is
+;;;; the last file read, or the last part, is kept until it is written or a few seconds pass.  The session is
 ;;;; made at the first operation, remade once if a request fails on a dead connection, and
 ;;;; one request at a time goes over it.
 
@@ -40,7 +43,8 @@
   session
   (lock (sb-thread:make-mutex :name "smb-fs"))
   (dirs (make-hash-table :test 'equal))   ; folder -> (time . name->entry table)
-  read-path read-bytes (read-at 0))
+  read-path read-bytes (read-at 0)
+  part-path part (part-from 0) (part-at 0))       ; the last part: its bytes, where in the file they lie
 
 (defun %fs-now () (get-internal-real-time))
 (defun %fs-fresh-p (at)
@@ -76,7 +80,8 @@
   "PATH changed: what was kept about it, and about its folder, is stale."
   (remhash (%fs-parent path) (smb-fs-dirs fs))
   (remhash path (smb-fs-dirs fs))
-  (when (equal path (smb-fs-read-path fs)) (setf (smb-fs-read-path fs) nil (smb-fs-read-bytes fs) nil)))
+  (when (equal path (smb-fs-read-path fs)) (setf (smb-fs-read-path fs) nil (smb-fs-read-bytes fs) nil))
+  (when (equal path (smb-fs-part-path fs)) (setf (smb-fs-part-path fs) nil (smb-fs-part fs) nil)))
 
 (defun %fs-listing (fs dir)
   "DIR's names -> SMB-ENTRY table, from the share or from a fresh enough listing."
@@ -119,6 +124,18 @@
           (setf (smb-fs-read-path fs) path (smb-fs-read-bytes fs) out (smb-fs-read-at fs) (%fs-now))
           out))))
 
+(defvar *smb-fs-part* (* 1024 1024) "The fewest bytes of a file read by parts to ask the share for.")
+
+(defun %fs-read-part (fs path pos n)
+  "Some of PATH's bytes from POS on, N of them wanted: (BYTES START END)."
+  (flet ((kept-p () (and (equal path (smb-fs-part-path fs)) (<= (smb-fs-part-from fs) pos) (< pos (+ (smb-fs-part-from fs) (length (smb-fs-part fs)))))))
+    (unless (and (kept-p) (%fs-fresh-p (smb-fs-part-at fs)))
+      (let ((bytes (%fs-call fs (lambda (s) (smb-read-range s path pos (max n *smb-fs-part*))))))
+        (setf (smb-fs-part-path fs) path (smb-fs-part-from fs) pos (smb-fs-part fs) bytes (smb-fs-part-at fs) (%fs-now))))
+    (if (kept-p)
+        (list (smb-fs-part fs) (- pos (smb-fs-part-from fs)) (length (smb-fs-part fs)))
+        (list (smb-fs-part fs) 0 0))))
+
 (defun %fs-write (fs path pos bytes)
   (%fs-call fs (lambda (s) (smb-write-range s path pos bytes)))
   (%fs-forget fs path)
@@ -135,6 +152,8 @@
       (:size (let ((e (%fs-entry fs path))) (if (and e (not (smb-entry-directory-p e))) (smb-entry-size e) -1)))
       (:mtime (let ((e (%fs-entry fs path))) (if e (smb-entry-mtime e) 0)))
       (:read (%fs-read fs path))
+      (:parts t)
+      (:read-part (%fs-read-part fs path (first args) (second args)))
       (:create (%fs-mkdirs fs (%fs-parent path))
        (%fs-call fs (lambda (s) (smb-write-range s path 0 (make-array 0 :element-type '(unsigned-byte 8)) :create t)))
        (%fs-forget fs path)
@@ -170,6 +189,6 @@
             (lambda ()
               (sb-thread:with-recursive-lock ((smb-fs-lock fs))
                 (clrhash (smb-fs-dirs fs))
-                (setf (smb-fs-read-path fs) nil (smb-fs-read-bytes fs) nil)
+                (setf (smb-fs-read-path fs) nil (smb-fs-read-bytes fs) nil (smb-fs-part-path fs) nil (smb-fs-part fs) nil)
                 (%fs-drop-session fs))
               nil))))
