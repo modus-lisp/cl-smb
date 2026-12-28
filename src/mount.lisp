@@ -124,13 +124,16 @@
           (setf (smb-fs-read-path fs) path (smb-fs-read-bytes fs) out (smb-fs-read-at fs) (%fs-now))
           out))))
 
-(defvar *smb-fs-part* (* 1024 1024) "The fewest bytes of a file read by parts to ask the share for.")
+(defvar *smb-fs-part* (* 1024 1024) "The fewest bytes to ask the share for when a file is read by parts, one after the other.")
+(defvar *smb-fs-first-part* (* 64 1024) "The fewest when a read goes somewhere else in the file: it may be all that is wanted there.")
 
 (defun %fs-read-part (fs path pos n)
   "Some of PATH's bytes from POS on, N of them wanted: (BYTES START END)."
   (flet ((kept-p () (and (equal path (smb-fs-part-path fs)) (<= (smb-fs-part-from fs) pos) (< pos (+ (smb-fs-part-from fs) (length (smb-fs-part fs)))))))
     (unless (and (kept-p) (%fs-fresh-p (smb-fs-part-at fs)))
-      (let ((bytes (%fs-call fs (lambda (s) (smb-read-range s path pos (max n *smb-fs-part*))))))
+      (let* ((goes-on (and (equal path (smb-fs-part-path fs)) (= pos (+ (smb-fs-part-from fs) (length (smb-fs-part fs))))))
+             (n (max n (if goes-on *smb-fs-part* *smb-fs-first-part*)))
+             (bytes (%fs-call fs (lambda (s) (smb-read-range s path pos n)))))
         (setf (smb-fs-part-path fs) path (smb-fs-part-from fs) pos (smb-fs-part fs) bytes (smb-fs-part-at fs) (%fs-now))))
     (if (kept-p)
         (list (smb-fs-part fs) (- pos (smb-fs-part-from fs)) (length (smb-fs-part fs)))
