@@ -79,6 +79,17 @@
 (suite '(#x0202 #x0210 #x0300 #x0302) "SMB 3.0.2, AES-CMAC signing")
 (suite '(#x0202 #x0210) "SMB 2.1, HMAC-SHA256 signing")
 
+(format t "~&--- what is offered, and when~%")
+(let ((s (connect)))
+  (check "2.1 with a server that speaks both" (= (smb:smb-session-dialect s) #x0210) (smb:smb-session-dialect s))
+  (smb:smb-disconnect s))
+(let ((port (sb-ext:posix-getenv "SMB3_PORT")))
+  (when port
+    (let ((s (connect :port (parse-integer port))))
+      (check "3.0.2 with one that takes nothing older" (= (smb:smb-session-dialect s) #x0302) (smb:smb-session-dialect s))
+      (check "and it works" (smb:smb-list s "/"))
+      (smb:smb-disconnect s))))
+
 (format t "~&--- logon failures~%")
 (check "a wrong password is an auth error"
        (handler-case (progn (smb:smb-connect *host* :port *port* :user *user* :password "nope" :share "Public") nil)

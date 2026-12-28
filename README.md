@@ -3,7 +3,8 @@
 An SMB 2/3 client in portable Common Lisp: file shares on Samba, a Mac's File Sharing, NAS boxes and
 Windows. Written from Microsoft's published protocol documents (MS-SMB2, MS-NLMP), with no FFI.
 
-- **Dialects** 2.0.2, 2.1, 3.0 and 3.0.2.
+- **Dialects** 2.0.2 and 2.1, and 3.0 and 3.0.2 with a server that takes no older one (their AES-CMAC
+  signatures are a tenth as fast here as 2.1's HMAC-SHA256, and nothing else in them is used).
 - **Logon** with an NTLMv2 password, inside SPNEGO.
 - **Signing** of every request after logon, and every reply checked: HMAC-SHA256 for 2.x, AES-CMAC with
   the SP 800-108 derived key from 3.0.
@@ -53,7 +54,8 @@ and NTLMv2 checked against MS-NLMP's published NTOWFv2 vector. It takes about a 
 The rest needs a real server, so it stays out of `bin/test` and is run by hand.
 `$LISP --script test/core.lisp` runs every check at 3.0.2 and again at 2.1, against a Samba that requires
 signing, on 127.0.0.1:4450: user `cl-smb`, password `hunter2`, share `Public` (`SMB_HOST`, `SMB_PORT`,
-`SMB_USER` and `SMB_PASSWORD` say otherwise). `test/mount.lisp` checks `smb-filesystem` against the
+`SMB_USER` and `SMB_PASSWORD` say otherwise; `SMB3_PORT` names a server that takes 3.0 and up only, for
+one more check). `test/mount.lisp` checks `smb-filesystem` against the
 same server (`SMB_SHARE` names another share):
 
 ```

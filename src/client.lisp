@@ -193,9 +193,12 @@
 
 ;;; ---- negotiate, logon, share ---------------------------------------------------------------------
 
-(defparameter *dialects* '(#x0202 #x0210 #x0300 #x0302)
-  "The SMB dialects offered: 2.0.2, 2.1, 3.0, 3.0.2.  3.1.1 needs preauthentication integrity, and
-   its signing of the logon, which this client does not do yet.")
+(defparameter *dialects* '((#x0202 #x0210) (#x0300 #x0302))
+  "The SMB dialects offered, those of each list together, the next list to a server that takes none of
+   the last: 2.0.2 and 2.1, then 3.0 and 3.0.2.  What 3 adds and this client uses is only another
+   signature, AES-CMAC, which goes a block at a time: in Lisp a tenth as fast as 2.1's HMAC-SHA256, and
+   most of the time it takes to read a file.  3.1.1 needs preauthentication integrity, and its signing
+   of the logon, which this client does not do yet.")
 
 (defun %negotiate (s dialects)
   (let* (
@@ -256,16 +259,25 @@
         (error 'smb-error :message (format nil "the share ~a requires encryption, which this client does not do yet" share)))
       (setf (smb-session-tree-id s) (u32 header 36)))))
 
-(defun smb-connect (host &key (port 445) (user "") (password "") (domain "") share (dialects *dialects*))
-  "Log on to HOST as USER (in DOMAIN, \"\" for a stand-alone server) and connect to SHARE.  A session.
-   DIALECTS limits what is offered (a test of the 2.x signing, say)."
+(defun %open-session (host port share dialects)
+  "A session with HOST in one of DIALECTS, nobody logged on yet."
   (multiple-value-bind (sock stream) (%tcp-connect host port)
     (let ((s (%make-session :socket sock :stream stream :host host :share share)))
       (handler-bind ((error (lambda (e) (declare (ignore e)) (ignore-errors (sb-bsd-sockets:socket-close sock)))))
-        (%negotiate s dialects)
-        (%logon s user password domain)
-        (%tree-connect s share)
-        s))))
+        (%negotiate s dialects))
+      s)))
+
+(defun smb-connect (host &key (port 445) (user "") (password "") (domain "") share (dialects *dialects*))
+  "Log on to HOST as USER (in DOMAIN, \"\" for a stand-alone server) and connect to SHARE.  A session.
+   DIALECTS limits what is offered: a list of them, or of such lists, offered one after the other."
+  (let ((s (loop for (now . later) on (if (listp (first dialects)) dialects (list dialects))
+                 do (handler-case (return (%open-session host port share now))
+                      ;; a server that speaks none of them says so, or hangs up
+                      (smb-error (e) (unless later (error e)))))))
+    (handler-bind ((error (lambda (e) (declare (ignore e)) (ignore-errors (sb-bsd-sockets:socket-close (smb-session-socket s))))))
+      (%logon s user password domain)
+      (%tree-connect s share)
+      s)))
 
 (defun smb-disconnect (s)
   (ignore-errors (%request s 4 (cat (le16 4) (le16 0))))         ; TREE_DISCONNECT
